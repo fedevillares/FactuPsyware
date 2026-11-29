@@ -1,0 +1,19 @@
+<div data-vista="{{ vista }}"{% if oculto %} hidden{% endif %}>
+    {% if lista %}
+    <ol class="rank">
+        {% for fila in lista %}
+        <li>
+            <span class="rank-pos">{{ forloop.counter }}</span>
+            <div class="rank-main">
+                <a href="{% url 'ficha_cliente_crm' fila.cliente.id %}">{{ fila.cliente.nombre_completo }}</a>
+                <div class="rank-sub">{{ fila.cantidad }} factura{{ fila.cantidad|pluralize }} · {{ fila.pct|floatformat:1 }}% del total</div>
+            </div>
+            <span class="rank-monto">${{ fila.total|floatformat:2 }}</span>
+            <span class="rank-bar"><i style="width:{{ fila.pct|stringformat:'s' }}%;"></i></span>
+        </li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="dash-ok">No hay facturas autorizadas en este período.</p>
+    {% endif %}
+</div>

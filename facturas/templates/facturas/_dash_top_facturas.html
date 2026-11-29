@@ -1,0 +1,18 @@
+<div data-vista="{{ vista }}"{% if oculto %} hidden{% endif %}>
+    {% if lista %}
+    <ol class="rank">
+        {% for fila in lista %}
+        <li>
+            <span class="rank-pos">{{ forloop.counter }}</span>
+            <div class="rank-main">
+                <a href="{% url 'detalle_factura' fila.factura.id %}">{{ fila.factura.cliente.nombre_completo }}</a>
+                <div class="rank-sub">{{ fila.factura.get_tipo_comprobante_display }} {{ fila.factura.numero_completo }} · {{ fila.factura.fecha_emision|date:"d/m/Y" }}</div>
+            </div>
+            <span class="rank-monto">${{ fila.total|floatformat:2 }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="dash-ok">No hay facturas autorizadas en este período.</p>
+    {% endif %}
+</div>

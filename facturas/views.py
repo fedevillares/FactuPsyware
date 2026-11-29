@@ -68,7 +68,7 @@ def listado_facturas(request):
         if f.estado == 'AUTORIZADA' and not f.es_nota_credito
         and not f.pagada and not f.esta_vencida
     )
-    vencidas = sum(1 for f in metricas if f.esta_vencida)
+    vencidas = sum(1 for f in metricas if f.estado == 'AUTORIZADA' and f.esta_vencida)
 
     facturas_display, _, _ = _facturas_filtradas(request)
     facturas_produccion_qs = facturas_display.exclude(entorno_emision='homologacion')
@@ -175,6 +175,10 @@ def nueva_factura(request):
                     precio_dec = Decimal(precio)
                 except (InvalidOperation, TypeError, IndexError):
                     error = "Cantidad y precio deben ser números válidos en todos los ítems."
+                    break
+
+                if not cantidad_dec.is_finite() or not precio_dec.is_finite() or cantidad_dec <= 0 or precio_dec < 0:
+                    error = "La cantidad tiene que ser mayor a 0 y el precio no puede ser negativo."
                     break
 
                 if alicuota not in alicuotas_validas:
@@ -564,6 +568,7 @@ def reporte_mensual(request):
         Factura.objects.filter(
             estado='AUTORIZADA', fecha_emision__year=anio, fecha_emision__month=mes
         )
+        .exclude(entorno_emision='homologacion')
         .select_related('cliente')
         .prefetch_related('items')
         .order_by('-fecha_emision', '-numero')
@@ -587,7 +592,8 @@ def reporte_mensual(request):
     total_general = total_facturado + total_iva
 
     anios_disponibles = sorted(set(
-        Factura.objects.filter(estado='AUTORIZADA').values_list('fecha_emision__year', flat=True)
+        Factura.objects.filter(estado='AUTORIZADA').exclude(entorno_emision='homologacion')
+        .values_list('fecha_emision__year', flat=True)
     ), reverse=True) or [hoy.year]
 
     meses = [
@@ -701,3 +707,80 @@ def descargar_zip(request):
     resp = HttpResponse(buffer.read(), content_type='application/zip')
     resp['Content-Disposition'] = 'attachment; filename="comprobantes.zip"'
     return resp
+
+
+MESES = [
+    (1, 'Enero'), (2, 'Febrero'), (3, 'Marzo'), (4, 'Abril'),
+    (5, 'Mayo'), (6, 'Junio'), (7, 'Julio'), (8, 'Agosto'),
+    (9, 'Septiembre'), (10, 'Octubre'), (11, 'Noviembre'), (12, 'Diciembre'),
+]
+
+
+@login_required
+def dashboard(request):
+    """Estadísticas generales: facturación mensual por cliente, calendario de
+    cobros previstos, distribución por día de la semana, tareas pendientes
+    del CRM y rankings (mes elegido y todo el historial). Solo lectura."""
+    from crm.models import Actividad, Lead
+    from . import estadisticas as est
+
+    hoy = datetime.date.today()
+    try:
+        anio = int(request.GET.get('anio', hoy.year))
+        mes = int(request.GET.get('mes', hoy.month))
+        if not 1 <= mes <= 12 or not 2000 <= anio <= 2100:
+            raise ValueError
+    except ValueError:
+        anio, mes = hoy.year, hoy.month
+
+    facturas = est.facturas_reales()
+    facturas_mes = [
+        f for f in facturas
+        if f.fecha_emision.year == anio and f.fecha_emision.month == mes
+    ]
+
+    serie = est.facturacion_mensual(facturas, anio, mes)
+    total_mes = sum(est.monto_firmado(f) for f in facturas_mes)
+    total_historico = sum(est.monto_firmado(f) for f in facturas)
+    impagas = [
+        f for f in facturas
+        if not f.es_nota_credito and not f.pagada
+    ]
+    vencidas = [f for f in impagas if f.esta_vencida]
+
+    actividades_pendientes = list(
+        Actividad.objects.filter(hecha=False).select_related('lead').order_by('fecha', 'creado')[:8]
+    )
+    actividades_pendientes_count = Actividad.objects.filter(hecha=False).count()
+    actividades_vencidas_count = Actividad.objects.filter(hecha=False, fecha__lt=hoy).count()
+    contactos_pendientes = list(
+        Lead.objects.exclude(estado__in=['GANADO', 'PERDIDO'])
+        .filter(proximo_contacto__lte=hoy).order_by('proximo_contacto')[:8]
+    )
+
+    anios_disponibles = sorted({f.fecha_emision.year for f in facturas} | {hoy.year, anio}, reverse=True)
+
+    return render(request, 'facturas/dashboard.html', {
+        'anio': anio, 'mes': mes, 'hoy': hoy,
+        'nombre_mes': dict(MESES)[mes],
+        'meses': MESES,
+        'anios_disponibles': anios_disponibles,
+        'serie_mensual': serie,
+        'total_mes': total_mes,
+        'total_historico': total_historico,
+        'cantidad_mes': sum(1 for f in facturas_mes if not f.es_nota_credito),
+        'pendiente_cobro': sum(f.total for f in impagas),
+        'cantidad_vencidas': len(vencidas),
+        'calendario': est.calendario_mes(facturas, anio, mes, hoy),
+        'dias_semana': [d[:3] for d in est.DIAS_SEMANA],
+        'semana_mes': est.facturacion_por_dia_semana(facturas_mes),
+        'semana_historico': est.facturacion_por_dia_semana(facturas),
+        'top_facturas_mes': est.top_facturas(facturas_mes),
+        'top_facturas_historico': est.top_facturas(facturas),
+        'top_clientes_mes': est.top_clientes(facturas_mes),
+        'top_clientes_historico': est.top_clientes(facturas),
+        'actividades_pendientes': actividades_pendientes,
+        'actividades_pendientes_count': actividades_pendientes_count,
+        'actividades_vencidas_count': actividades_vencidas_count,
+        'contactos_pendientes': contactos_pendientes,
+    })

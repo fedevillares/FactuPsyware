@@ -1,0 +1,213 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboard — FactuPsyware</title>
+    <link href="{% static 'css/theme.css' %}" rel="stylesheet">
+    <link href="{% static 'css/dashboard.css' %}" rel="stylesheet">
+    <script src="{% static 'js/theme.js' %}"></script>
+</head>
+<body>
+    {% include "_nav.html" %}
+
+    <div class="app-container">
+        <div class="page-head">
+            <div>
+                <p class="page-eyebrow">Estadísticas · {{ nombre_mes }} {{ anio|stringformat:"d" }}</p>
+                <h1 class="page-title" style="margin:0;">Dashboard</h1>
+            </div>
+            <form method="get" class="filter-bar dash-periodo">
+                <select name="mes" class="filter-select" onchange="this.form.submit()" aria-label="Mes">
+                    {% for valor, nombre in meses %}
+                    <option value="{{ valor }}" {% if valor == mes %}selected{% endif %}>{{ nombre }}</option>
+                    {% endfor %}
+                </select>
+                <select name="anio" class="filter-select" onchange="this.form.submit()" aria-label="Año">
+                    {% for a in anios_disponibles %}
+                    <option value="{{ a|stringformat:'d' }}" {% if a == anio %}selected{% endif %}>{{ a|stringformat:'d' }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        </div>
+
+        <div class="stat-strip stat-strip-uniform">
+            <div class="stat-card is-accent">
+                <div class="stat-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M16.5 6.75c0-1.657-2.015-3-4.5-3s-4.5 1.343-4.5 3 2.015 3 4.5 3 4.5 1.343 4.5 3-2.015 3-4.5 3-4.5-1.343-4.5-3"/></svg></div>
+                <div class="stat-value">${{ total_mes|floatformat:2 }}</div>
+                <div class="stat-label">Facturado en {{ nombre_mes }}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.75" y="5.25" width="16.5" height="15" rx="2"/><path d="M3.75 9.75h16.5M8.25 3v3M15.75 3v3"/></svg></div>
+                <div class="stat-value">{{ cantidad_mes }}</div>
+                <div class="stat-label">Facturas del mes</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6v6l4 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div>
+                <div class="stat-value">${{ pendiente_cobro|floatformat:2 }}</div>
+                <div class="stat-label">Pendiente de cobro</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v3.75m0 3.75h.008M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div>
+                <div class="stat-value" {% if cantidad_vencidas %}style="color:var(--danger);"{% endif %}>{{ cantidad_vencidas }}</div>
+                <div class="stat-label">Facturas vencidas</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.25 12.75l4.5 4.5 9-10.5"/></svg></div>
+                <div class="stat-value">${{ total_historico|floatformat:2 }}</div>
+                <div class="stat-label">Facturado histórico</div>
+            </div>
+        </div>
+
+        <div class="dash-grid">
+            <div class="card">
+                <div class="card-header">
+                    <h2>Facturación por mes</h2>
+                    <span class="card-hint">Últimos 12 meses · pasá el mouse por una barra</span>
+                </div>
+                <div class="card-body">
+                    <div class="bar-chart" id="barChart" role="list" aria-label="Facturación de los últimos 12 meses"></div>
+                    <div class="bar-labels" id="barLabels" aria-hidden="true"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Tareas pendientes del CRM</h2>
+                    <a href="{% url 'crm_dashboard' %}" class="btn btn-ghost btn-sm">Ir al CRM</a>
+                </div>
+                <div class="card-body">
+                    {% if actividades_pendientes or contactos_pendientes %}
+                    <p class="section-label" style="margin-bottom:10px;">
+                        {{ actividades_pendientes_count }} actividad{{ actividades_pendientes_count|pluralize:"es" }} sin hacer{% if actividades_vencidas_count %} · <span style="color:var(--danger);">{{ actividades_vencidas_count }} vencida{{ actividades_vencidas_count|pluralize }}</span>{% endif %}
+                    </p>
+                    <ul class="tareas">
+                        {% for a in actividades_pendientes %}
+                        <li>
+                            <span class="badge badge-secondary">{{ a.get_tipo_display }}</span>
+                            <div style="min-width:0;">
+                                <div class="tarea-titulo"><a href="{% url 'detalle_lead' a.lead_id %}">{{ a.titulo }}</a></div>
+                                <div class="tarea-lead">{{ a.lead.nombre }}</div>
+                            </div>
+                            <span class="tarea-fecha {% if a.esta_vencida %}is-vencida{% endif %}">{% if a.fecha == hoy %}Hoy{% else %}{{ a.fecha|date:"d/m/Y" }}{% endif %}</span>
+                        </li>
+                        {% endfor %}
+                        {% for lead in contactos_pendientes %}
+                        <li>
+                            <span class="badge badge-secondary">Contacto</span>
+                            <div style="min-width:0;">
+                                <div class="tarea-titulo"><a href="{% url 'detalle_lead' lead.id %}">Contactar a {{ lead.nombre }}</a></div>
+                                <div class="tarea-lead">{{ lead.get_estado_display }}</div>
+                            </div>
+                            <span class="tarea-fecha {% if lead.proximo_contacto < hoy %}is-vencida{% endif %}">{% if lead.proximo_contacto == hoy %}Hoy{% else %}{{ lead.proximo_contacto|date:"d/m/Y" }}{% endif %}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="dash-ok">No hay tareas pendientes. Al día.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="dash-grid">
+            <div class="card">
+                <div class="card-header">
+                    <h2>Calendario de {{ nombre_mes }}</h2>
+                    <span class="card-hint">Cobros previstos y facturado por día</span>
+                </div>
+                <div class="card-body">
+                    <div class="cal" id="calendario">
+                        {% for d in dias_semana %}<div class="cal-dow">{{ d }}</div>{% endfor %}
+                        {% for semana in calendario %}{% for dia in semana %}
+                        {% if dia %}
+                        <button type="button" class="cal-day{% if dia.es_hoy %} is-hoy{% endif %}" data-dia="{{ dia.dia }}" style="--i:{{ dia.intensidad|stringformat:'s' }};"
+                            aria-label="{{ dia.dia }} de {{ nombre_mes }}{% if dia.facturado %}, facturado ${{ dia.facturado|floatformat:2 }}{% endif %}{% if dia.cobros %}, {{ dia.cobros|length }} cobro{{ dia.cobros|length|pluralize }} previsto{{ dia.cobros|length|pluralize }}{% endif %}">
+                            <span class="cal-num">{{ dia.dia }}</span>
+                            {% if dia.cobros %}<span class="cal-dot{% if dia.hay_vencidos %} is-vencido{% elif dia.pendiente %} is-pendiente{% endif %}"></span>{% endif %}
+                        </button>
+                        {% else %}<div class="cal-empty"></div>{% endif %}
+                        {% endfor %}{% endfor %}
+                    </div>
+                    <div class="cal-legend">
+                        <span><i class="swatch"></i> Más facturado</span>
+                        <span><i class="cal-dot is-pendiente"></i> Cobro previsto</span>
+                        <span><i class="cal-dot is-vencido"></i> Vencido sin cobrar</span>
+                        <span><i class="cal-dot"></i> Ya cobrado</span>
+                    </div>
+                    <div class="cal-detalle" id="calDetalle" aria-live="polite">Elegí un día para ver el detalle.</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Facturación por día de la semana</h2>
+                    <div class="seg" data-seg="semana">
+                        <button type="button" data-valor="mes" aria-pressed="true">{{ nombre_mes }}</button>
+                        <button type="button" data-valor="historico" aria-pressed="false">Histórico</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="dow-list" data-vista="semana:mes">
+                        {% for d in semana_mes %}
+                        <div class="dow-row" title="{{ d.dia }}: ${{ d.monto|floatformat:2 }}">
+                            <span class="dow-name">{{ d.corto }}</span>
+                            <span class="dow-track"><i style="width:{{ d.pct|stringformat:'s' }}%;"></i></span>
+                            <span class="dow-pct">{{ d.pct|floatformat:1 }}%</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="dow-list" data-vista="semana:historico" hidden>
+                        {% for d in semana_historico %}
+                        <div class="dow-row" title="{{ d.dia }}: ${{ d.monto|floatformat:2 }}">
+                            <span class="dow-name">{{ d.corto }}</span>
+                            <span class="dow-track"><i style="width:{{ d.pct|stringformat:'s' }}%;"></i></span>
+                            <span class="dow-pct">{{ d.pct|floatformat:1 }}%</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dash-grid" style="grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));">
+            <div class="card">
+                <div class="card-header">
+                    <h2>Top facturas</h2>
+                    <div class="seg" data-seg="facturas">
+                        <button type="button" data-valor="mes" aria-pressed="true">{{ nombre_mes }}</button>
+                        <button type="button" data-valor="historico" aria-pressed="false">Histórico</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% include "facturas/_dash_top_facturas.html" with lista=top_facturas_mes vista="facturas:mes" oculto=False %}
+                    {% include "facturas/_dash_top_facturas.html" with lista=top_facturas_historico vista="facturas:historico" oculto=True %}
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Top clientes</h2>
+                    <div class="seg" data-seg="clientes">
+                        <button type="button" data-valor="mes" aria-pressed="true">{{ nombre_mes }}</button>
+                        <button type="button" data-valor="historico" aria-pressed="false">Histórico</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% include "facturas/_dash_top_clientes.html" with lista=top_clientes_mes vista="clientes:mes" oculto=False %}
+                    {% include "facturas/_dash_top_clientes.html" with lista=top_clientes_historico vista="clientes:historico" oculto=True %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{ serie_mensual|json_script:"serieMensual" }}
+    {{ calendario|json_script:"calendarioDatos" }}
+    <script>
+        window.DASH_URL_FACTURA = "{% url 'detalle_factura' 0 %}";
+        window.DASH_NOMBRE_MES = "{{ nombre_mes|escapejs }}";
+    </script>
+    <script src="{% static 'js/dashboard.js' %}"></script>
+</body>
+</html>

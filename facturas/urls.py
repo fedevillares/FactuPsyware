@@ -15,6 +15,7 @@ urlpatterns = [
     path('<int:factura_id>/eliminar/', views.eliminar_factura, name='eliminar_factura'),
     path('eliminar-homologacion/', views.eliminar_facturas_homologacion, name='eliminar_facturas_homologacion'),
     path('reportes/', views.reporte_mensual, name='reporte_mensual'),
+    path('dashboard/', views.dashboard, name='dashboard'),
     path('enviar/preparar/', views.preparar_envio, name='preparar_envio'),
     path('enviar/', views.enviar_facturas, name='enviar_facturas'),
     path('descargar-zip/', views.descargar_zip, name='descargar_zip'),

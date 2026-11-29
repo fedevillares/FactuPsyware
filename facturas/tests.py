@@ -306,3 +306,137 @@ class NotaCreditoSinCobroTests(TestCase):
         self.assertEqual(cobros['cantidad_pendientes'], 1)
         self.assertEqual(cobros['cantidad_pagadas'], 0)
         self.assertEqual(respuesta.context['cantidad_notas_credito'], 1)
+
+
+class DashboardTests(TestCase):
+    """Estadísticas del dashboard: solo producción autorizada, NC restan."""
+
+    def setUp(self):
+        import datetime
+        self.user = User.objects.create_user('admin', password='x')
+        self.client.force_login(self.user)
+        self.hoy = datetime.date.today()
+        self.cliente_a = crear_cliente()
+        self.cliente_b = Cliente.objects.create(
+            nombre_completo='Otro Cliente', tipo_documento='96',
+            numero_documento='30111222', condicion_iva='CF',
+        )
+        # 121 c/u (100 + 21% IVA)
+        crear_factura(self.cliente_a, estado='AUTORIZADA', entorno_emision='produccion', numero=1)
+        crear_factura(self.cliente_a, estado='AUTORIZADA', entorno_emision='produccion', numero=2)
+        crear_factura(self.cliente_b, estado='AUTORIZADA', entorno_emision='produccion', numero=3)
+        crear_factura(self.cliente_b, tipo_comprobante='8', estado='AUTORIZADA', entorno_emision='produccion', numero=1)
+        # No deben contar:
+        crear_factura(self.cliente_b, estado='AUTORIZADA', entorno_emision='homologacion', numero=99)
+        crear_factura(self.cliente_b, estado='BORRADOR')
+
+    def test_dashboard_responde_y_suma_bien(self):
+        r = self.client.get(reverse('dashboard'))
+        self.assertEqual(r.status_code, 200)
+        # 3 facturas de 121 menos una NC de 121
+        self.assertAlmostEqual(r.context['total_mes'], 242.0, places=2)
+        self.assertEqual(r.context['cantidad_mes'], 3)
+
+    def test_serie_mensual_desglosa_por_cliente(self):
+        r = self.client.get(reverse('dashboard'))
+        serie = r.context['serie_mensual']
+        self.assertEqual(len(serie), 12)
+        actual = serie[-1]
+        self.assertTrue(actual['actual'])
+        por_cliente = {c['cliente']: c for c in actual['clientes']}
+        self.assertAlmostEqual(por_cliente['Cliente de Prueba']['monto'], 242.0, places=2)
+        self.assertAlmostEqual(por_cliente['Otro Cliente']['monto'], 0.0, places=2)
+        self.assertEqual(por_cliente['Cliente de Prueba']['pct'], 100.0)
+
+    def test_top_clientes_y_facturas(self):
+        r = self.client.get(reverse('dashboard'))
+        top = r.context['top_clientes_historico']
+        self.assertEqual(top[0]['cliente'], self.cliente_a)
+        self.assertEqual(top[0]['cantidad'], 2)
+        # Las NC no aparecen en el top de facturas
+        self.assertTrue(all(not f['factura'].es_nota_credito for f in r.context['top_facturas_historico']))
+        self.assertEqual(len(r.context['top_facturas_historico']), 3)
+
+    def test_mes_invalido_cae_al_actual(self):
+        r = self.client.get(reverse('dashboard'), {'mes': '13', 'anio': 'abc'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context['mes'], self.hoy.month)
+
+    def test_calendario_marca_cobro_previsto(self):
+        import datetime
+        vto = self.hoy.replace(day=1) + datetime.timedelta(days=27)
+        if vto.month != self.hoy.month:
+            vto = self.hoy.replace(day=28)
+        crear_factura(self.cliente_a, estado='AUTORIZADA', entorno_emision='produccion',
+                      numero=10, fecha_vto_pago=vto)
+        r = self.client.get(reverse('dashboard'))
+        dias = {d['dia']: d for s in r.context['calendario'] for d in s if d}
+        self.assertEqual(len(dias[vto.day]['cobros']), 1)
+        self.assertAlmostEqual(dias[vto.day]['pendiente'], 121.0, places=2)
+
+    def test_tareas_crm_pendientes(self):
+        from crm.models import Actividad, Lead
+        lead = Lead.objects.create(nombre='Lead X')
+        Actividad.objects.create(lead=lead, titulo='Llamar', fecha=self.hoy)
+        Actividad.objects.create(lead=lead, titulo='Ya hecha', fecha=self.hoy, hecha=True)
+        r = self.client.get(reverse('dashboard'))
+        self.assertEqual(r.context['actividades_pendientes_count'], 1)
+        self.assertContains(r, 'Llamar')
+        self.assertNotContains(r, 'Ya hecha')
+
+
+class ReporteSinHomologacionTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('admin', password='x'))
+        cliente = crear_cliente()
+        crear_factura(cliente, estado='AUTORIZADA', entorno_emision='produccion', numero=1)
+        crear_factura(cliente, estado='AUTORIZADA', entorno_emision='homologacion', numero=1)
+
+    def test_reporte_excluye_homologacion(self):
+        r = self.client.get(reverse('reporte_mensual'))
+        self.assertEqual(r.context['cantidad_total'], 1)
+
+
+class NuevaFacturaValidacionItemsTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('admin', password='x'))
+        self.cliente = crear_cliente()
+
+    def _post(self, cantidad, precio):
+        return self.client.post(reverse('nueva_factura'), {
+            'cliente': self.cliente.id, 'tipo_comprobante': '6', 'punto_venta': '1',
+            'condicion_venta': 'TRANSFERENCIA',
+            'nuevo_servicio[]': [''], 'nueva_descripcion[]': ['Sesión'],
+            'nueva_cantidad[]': [cantidad], 'nuevo_precio[]': [precio], 'nueva_alicuota[]': ['5'],
+        })
+
+    def test_cantidad_cero_rechazada(self):
+        r = self._post('0', '100')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Factura.objects.count(), 0)
+
+    def test_precio_negativo_rechazado(self):
+        self._post('1', '-5')
+        self.assertEqual(Factura.objects.count(), 0)
+
+    def test_nan_rechazado(self):
+        self._post('NaN', '100')
+        self.assertEqual(Factura.objects.count(), 0)
+
+    def test_item_valido_crea_factura(self):
+        r = self._post('1', '100')
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Factura.objects.count(), 1)
+
+
+class ReporteSelectorAnioTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('admin', password='x'))
+
+    def test_selector_de_anio_sin_separador_de_miles(self):
+        # Con USE_THOUSAND_SEPARATOR el año salía "2.026" y el GET no se podía leer.
+        import datetime
+        r = self.client.get(reverse('reporte_mensual'))
+        anio = datetime.date.today().year
+        self.assertContains(r, f'value="{anio}"')
+        self.assertNotContains(r, f'value="{anio // 1000}.{anio % 1000:03d}"')
