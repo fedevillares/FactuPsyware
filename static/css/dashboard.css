@@ -271,7 +271,9 @@
 
 /* Selector de período en el encabezado: mes y año en la misma línea. */
 .filter-bar.dash-periodo { margin: 0; flex-wrap: nowrap; flex-shrink: 0; }
-.dash-periodo .filter-select { flex-shrink: 0; }
+/* theme.css le da width:100% a todo select; acá cada uno mide lo que su
+   texto más largo ("Septiembre", "2026") necesita. */
+.dash-periodo .filter-select { width: auto; flex-shrink: 0; }
 
 /* El tooltip vive en <body> (position: fixed) para que no lo recorte el
    overflow:hidden de la card. */
