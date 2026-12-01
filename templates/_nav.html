@@ -9,7 +9,8 @@
         <span>FactuPsyware</span>
     </div>
     <nav class="app-nav">
-        <a href="{% url 'listado_facturas' %}" {% if request.path|slice:":9" == "/facturas" and request.path != "/facturas/reportes/" %}class="active"{% endif %}>Facturas</a>
+        <a href="{% url 'dashboard' %}" {% if request.path == "/facturas/dashboard/" %}class="active"{% endif %}>Dashboard</a>
+        <a href="{% url 'listado_facturas' %}" {% if request.path|slice:":9" == "/facturas" and request.path != "/facturas/reportes/" and request.path != "/facturas/dashboard/" %}class="active"{% endif %}>Facturas</a>
         <a href="{% url 'reporte_mensual' %}" {% if request.path == "/facturas/reportes/" %}class="active"{% endif %}>Reportes</a>
         <a href="{% url 'crm_dashboard' %}" {% if "/crm" in request.path and request.resolver_match.url_name != "ficha_cliente_crm" %}class="active"{% endif %}>CRM</a>
         <a href="{% url 'listado_clientes' %}" {% if "/clientes" in request.path or request.resolver_match.url_name == "ficha_cliente_crm" %}class="active"{% endif %}>Clientes</a>

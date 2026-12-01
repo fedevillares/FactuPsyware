@@ -1,14 +1,12 @@
 @echo off
-cd /d "%~dp0"
-
 rem ============================================================
 rem  FactuPsyware.bat
-rem  Uso diario: entorno de homologacion (pruebas, no fiscal).
-rem  Si se llama con el argumento PRODUCCION, arranca contra
-rem  AFIP real en su lugar.
+rem  Abre FactuPsyware.exe, que se encarga de todo (entorno de
+rem  Python, dependencias, base de datos, servidor y navegador).
+rem  Funciona tambien desde una carpeta de red / NAS.
+rem  El entorno de AFIP (PRUEBA o REAL) se elige al emitir cada
+rem  factura, dentro de la aplicacion.
 rem ============================================================
-if /i "%~1"=="PRODUCCION" (
-    call "%~dp0iniciar_facturacion_produccion.bat"
-) else (
-    call "%~dp0iniciar_facturacion.bat"
-)
+pushd "%~dp0"
+"%~dp0FactuPsyware.exe" 
+popd

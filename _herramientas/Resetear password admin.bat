@@ -1,7 +1,9 @@
 @echo off
-cd /d "%~dp0"
-echo Reseteando password del usuario admin...
-echo.
-"%~dp0venv\Scripts\python.exe" manage.py changepassword admin
-echo.
-pause
+rem ============================================================
+rem  Resetear password del usuario admin
+rem  Abre ..\FactuPsyware.exe, que se encarga de todo. Funciona
+rem  tambien desde una carpeta de red / NAS.
+rem ============================================================
+pushd "%~dp0.."
+"%~dp0..\FactuPsyware.exe" --resetear-password
+popd

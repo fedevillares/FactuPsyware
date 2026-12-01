@@ -1,0 +1,280 @@
+/* ===== Dashboard de estadísticas ===== */
+/* Usa solo las variables de theme.css, así respeta claro/oscuro. */
+
+.dash-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 20px;
+    margin-bottom: 20px;
+}
+@media (max-width: 960px) {
+    .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.dash-grid > .card { margin: 0; }
+.card-header .card-hint { font-size: 12px; color: var(--text-faint); }
+
+/* --- Control segmentado (Este mes / Histórico) --- */
+.seg {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+}
+.seg button {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--bg-card); color: var(--accent); box-shadow: var(--shadow-xs); }
+.seg button:focus-visible { outline: none; box-shadow: var(--ring); }
+[data-vista][hidden] { display: none !important; }
+
+/* --- Gráfico de barras mensual --- */
+.bar-chart {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+    height: 230px;
+    padding-top: 8px;
+    border-bottom: 1px solid var(--border);
+    background-image: linear-gradient(to top, var(--border) 1px, transparent 1px);
+    background-size: 100% 25%;
+}
+.bar-col {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    cursor: default;
+    outline: none;
+}
+.bar {
+    min-height: 2px;
+    border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+    background: color-mix(in srgb, var(--accent) 45%, var(--bg-card));
+    transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
+    transform-origin: bottom;
+}
+.bar-col.is-actual .bar { background: var(--accent); }
+.bar-col:hover .bar, .bar-col:focus-visible .bar { background: var(--accent-hover); }
+.bar-col:focus-visible .bar { box-shadow: var(--ring); }
+.bar-col.is-negativo .bar { background: var(--danger); }
+.bar-labels {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+.bar-labels span {
+    font-size: 11px;
+    color: var(--text-faint);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.bar-labels span.is-actual { color: var(--accent); font-weight: 700; }
+
+.chart-tip {
+    position: absolute;
+    z-index: 20;
+    min-width: 220px;
+    max-width: 300px;
+    padding: 12px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    pointer-events: none;
+    font-size: 12.5px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.chart-tip.is-visible { opacity: 1; transform: none; }
+.chart-tip h3 {
+    margin: 0 0 2px;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+}
+.chart-tip .tip-total { font-feature-settings: "tnum" 1; color: var(--text-muted); margin-bottom: 8px; }
+.tip-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: 5px 0;
+    border-top: 1px solid var(--border);
+}
+.tip-row .tip-nombre { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tip-row .tip-monto { text-align: right; font-feature-settings: "tnum" 1; }
+.tip-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; }
+.tip-bar i { display: block; height: 100%; background: var(--accent); }
+.tip-pct { color: var(--text-faint); font-size: 11.5px; }
+
+/* --- Calendario --- */
+.cal {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+.cal-dow {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-faint);
+    text-align: center;
+    padding-bottom: 4px;
+}
+.cal-day {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    min-height: 34px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--accent) calc(var(--i, 0) * 38%), var(--bg-card));
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 5px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.cal-day:hover { border-color: var(--border-strong); }
+.cal-day:focus-visible { outline: none; box-shadow: var(--ring); }
+.cal-day.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cal-day.is-hoy .cal-num { color: var(--accent); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.cal-empty { aspect-ratio: 1 / 1; }
+.cal-num { font-feature-settings: "tnum" 1; font-weight: 600; }
+.cal-dot {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--secondary);
+    box-shadow: 0 0 0 2px var(--bg-card);
+}
+.cal-dot.is-pendiente { background: var(--accent-soft); }
+.cal-dot.is-vencido { background: var(--danger); }
+.cal-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-top: 14px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+.cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-legend .cal-dot { position: static; box-shadow: none; }
+.cal-legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 38%, var(--bg-card)); }
+.cal-detalle {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    font-size: 12.5px;
+    min-height: 44px;
+}
+.cal-detalle strong { font-family: var(--font-display); font-size: 13.5px; }
+.cal-detalle ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.cal-detalle li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--border); }
+.cal-detalle li span:last-child { font-feature-settings: "tnum" 1; white-space: nowrap; }
+.cal-detalle .is-vencido { color: var(--danger); }
+
+/* --- Distribución por día de la semana --- */
+.dow-list { display: grid; gap: 9px; }
+.dow-row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 52px;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+}
+.dow-row .dow-name { color: var(--text-muted); font-weight: 600; }
+.dow-track { height: 10px; border-radius: var(--radius-pill); background: var(--bg-sunken); overflow: hidden; }
+.dow-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.dow-row .dow-pct { text-align: right; font-feature-settings: "tnum" 1; }
+
+/* --- Rankings --- */
+.rank { list-style: none; margin: 0; padding: 0; }
+.rank li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 11px 0;
+    border-top: 1px solid var(--border);
+}
+.rank li:first-child { border-top: 0; padding-top: 2px; }
+.rank-pos {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: var(--bg-sunken);
+    color: var(--text-muted);
+}
+.rank li:first-child .rank-pos { background: var(--accent); color: var(--on-accent); }
+.rank-main { min-width: 0; }
+.rank-main a, .rank-main .rank-titulo { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.rank-sub { font-size: 11.5px; color: var(--text-faint); }
+.rank-monto { text-align: right; font-feature-settings: "tnum" 1; font-weight: 600; white-space: nowrap; }
+.rank-bar { grid-column: 2 / -1; height: 4px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; }
+.rank-bar i { display: block; height: 100%; background: var(--accent-soft); }
+
+/* --- Tareas CRM --- */
+.tareas { list-style: none; margin: 0; padding: 0; }
+.tareas li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+}
+.tareas li:first-child { border-top: 0; padding-top: 0; }
+.tarea-titulo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tarea-lead { font-size: 11.5px; color: var(--text-faint); }
+.tarea-fecha { font-size: 12px; white-space: nowrap; font-feature-settings: "tnum" 1; color: var(--text-muted); }
+.tarea-fecha.is-vencida { color: var(--danger); font-weight: 600; }
+.dash-ok { color: var(--text-muted); font-size: 13px; margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+    .bar, .chart-tip, .cal-day { transition: none; }
+}
+@media (max-width: 640px) {
+    .bar-chart, .bar-labels { gap: 3px; }
+    .bar-labels span { font-size: 9.5px; }
+}
+
+/* Selector de período en el encabezado: mes y año en la misma línea. */
+.filter-bar.dash-periodo { margin: 0; flex-wrap: nowrap; flex-shrink: 0; }
+/* theme.css le da width:100% a todo select; acá cada uno mide lo que su
+   texto más largo ("Septiembre", "2026") necesita. */
+.dash-periodo .filter-select { width: auto; flex-shrink: 0; }
+
+/* El tooltip vive en <body> (position: fixed) para que no lo recorte el
+   overflow:hidden de la card. */
+.chart-tip { position: fixed; }

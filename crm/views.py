@@ -165,7 +165,7 @@ def convertir_lead(request, lead_id):
 @login_required
 def ficha_cliente(request, cliente_id):
     cliente = get_object_or_404(Cliente, id=cliente_id)
-    facturas = Factura.objects.filter(cliente=cliente).order_by('-fecha_emision')
+    facturas = Factura.objects.filter(cliente=cliente).prefetch_related('items').order_by('-fecha_emision')
     tickets = Ticket.objects.filter(cliente=cliente).order_by('-fecha_inicio')
 
     eventos = [{'fecha': f.fecha_emision, 'tipo': 'factura', 'obj': f} for f in facturas]
@@ -174,11 +174,22 @@ def ficha_cliente(request, cliente_id):
 
     lead = Lead.objects.filter(cliente=cliente).prefetch_related('notas').first()
 
-    facturas_autorizadas = [f for f in facturas if f.estado == 'AUTORIZADA']
-    # En pesos: las facturas en dólares se convierten con su cotización guardada.
-    total_facturado = sum(f.total_en_pesos for f in facturas_autorizadas)
+    # Totales reales: sin comprobantes de prueba (homologación) y con las
+    # notas de crédito restando, igual que el reporte mensual. En pesos: las
+    # facturas en dólares se convierten con su cotización guardada.
+    facturas_autorizadas = [
+        f for f in facturas
+        if f.estado == 'AUTORIZADA' and f.entorno_emision != 'homologacion'
+    ]
+    total_facturado = sum(
+        -f.total_en_pesos if f.es_nota_credito else f.total_en_pesos
+        for f in facturas_autorizadas
+    )
     anio_actual = timezone.localdate().year
-    facturas_este_anio_count = sum(1 for f in facturas_autorizadas if f.fecha_emision.year == anio_actual)
+    facturas_este_anio_count = sum(
+        1 for f in facturas_autorizadas
+        if f.fecha_emision.year == anio_actual and not f.es_nota_credito
+    )
     tickets_abiertos_count = sum(1 for t in tickets if not t.esta_cerrado)
     ultima_factura_fecha = facturas[0].fecha_emision if facturas else None
 
@@ -277,11 +288,11 @@ def crm_dashboard(request):
 
     facturas_autorizadas = Factura.objects.filter(
         estado='AUTORIZADA',
-    ).select_related('cliente').prefetch_related('items')
+    ).exclude(entorno_emision='homologacion').select_related('cliente').prefetch_related('items')
     totales_por_cliente = {}
     for factura in facturas_autorizadas:
         totales_por_cliente.setdefault(factura.cliente, 0)
-        totales_por_cliente[factura.cliente] += factura.total_en_pesos
+        totales_por_cliente[factura.cliente] += -factura.total_en_pesos if factura.es_nota_credito else factura.total_en_pesos
     top_clientes = sorted(totales_por_cliente.items(), key=lambda kv: kv[1], reverse=True)[:10]
 
     return render(request, 'crm/dashboard.html', {
