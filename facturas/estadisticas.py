@@ -8,7 +8,9 @@ el volumen es chico y esto alcanza de sobra.
 Criterio común a todo el módulo:
 - Solo comprobantes AUTORIZADOS y que no sean de homologación (pruebas).
 - Las Notas de Crédito restan (signo -1).
-- Los montos son totales con IVA, igual que el "Total general" del reporte.
+- Los montos son totales con IVA, igual que el "Total general" del reporte,
+  expresados en pesos: los comprobantes en dólares se convierten con la
+  cotización guardada en cada uno (`total_en_pesos`).
 """
 import calendar
 import datetime
@@ -32,7 +34,7 @@ def facturas_reales():
 
 
 def monto_firmado(factura):
-    return -factura.total if factura.es_nota_credito else factura.total
+    return -factura.total_en_pesos if factura.es_nota_credito else factura.total_en_pesos
 
 
 def _pct(parte, total):
@@ -104,7 +106,7 @@ def calendario_mes(facturas, anio, mes, hoy):
                 'id': f.id,
                 'cliente': f.cliente.nombre_completo,
                 'numero': f.numero_completo,
-                'monto': round(f.total, 2),
+                'monto': round(f.total_en_pesos, 2),
                 'pagada': f.pagada,
                 'vencida': f.esta_vencida,
             })
@@ -135,9 +137,9 @@ def calendario_mes(facturas, anio, mes, hoy):
 def top_facturas(facturas, n=TOP_N):
     """Comprobantes (no notas de crédito) de mayor importe."""
     candidatas = [f for f in facturas if not f.es_nota_credito]
-    candidatas.sort(key=lambda f: f.total, reverse=True)
+    candidatas.sort(key=lambda f: f.total_en_pesos, reverse=True)
     return [
-        {'factura': f, 'total': f.total}
+        {'factura': f, 'total': f.total_en_pesos}
         for f in candidatas[:n]
     ]
 
